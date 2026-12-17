@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#05060f">
+<title>NEON VOID — Space Arcade</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./styles/main.css">
+<link rel="stylesheet" href="./styles/hud.css">
+<link rel="stylesheet" href="./styles/screens.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud" class="hidden">
+  <div id="hud-top">
+    <div id="hp-wrap"><div id="hp-fill"></div><span id="hp-text">100</span></div>
+    <div id="score-wrap"><div id="score">0</div><div id="wave">WAVE 1</div></div>
+  </div>
+  <div id="combo"></div>
+  <div id="dash-wrap"><div id="dash-fill"></div></div>
+</div>
+
+<button id="btn-pause" class="hidden" aria-label="Pause">❚❚</button>
+<button id="btn-bomb" class="hidden" aria-label="Bomb">💣<span id="bomb-count">2</span></button>
+
+<div id="screen-menu" class="screen show">
+  <h1 class="title">NEON<span>VOID</span></h1>
+  <p class="tagline">TOUCH SPACE ARCADE SHOOTER</p>
+  <div id="menu-best" class="best">BEST 0</div>
+  <div id="menu-stats" class="stats"></div>
+  <button id="btn-start" class="big-btn">▶ PLAY</button>
+  <button id="btn-settings-menu" class="ghost-btn">⚙ SETTINGS</button>
+  <p class="howto">Drag to move · Auto-fire · 2nd finger = Dash · 💣 = Bomb<br>Survive the waves. Kill the bosses. Chase the combo.</p>
+</div>
+
+<div id="screen-pause" class="screen">
+  <h2>PAUSED</h2>
+  <button id="btn-resume" class="big-btn">▶ RESUME</button>
+  <button id="btn-restart-pause" class="ghost-btn">↻ RESTART</button>
+  <button id="btn-settings-pause" class="ghost-btn">⚙ SETTINGS</button>
+  <button id="btn-menu-pause" class="ghost-btn">⌂ MENU</button>
+</div>
+
+<div id="screen-gameover" class="screen">
+  <h2 class="over-title">GAME OVER</h2>
+  <div id="over-newbest" class="newbest">★ NEW BEST ★</div>
+  <div class="over-grid">
+    <div><label>SCORE</label><b id="over-score">0</b></div>
+    <div><label>BEST</label><b id="over-best">0</b></div>
+    <div><label>WAVE</label><b id="over-wave">1</b></div>
+    <div><label>KILLS</label><b id="over-kills">0</b></div>
+  </div>
+  <button id="btn-restart-over" class="big-btn">↻ ONE MORE RUN</button>
+  <button id="btn-menu-over" class="ghost-btn">⌂ MENU</button>
+</div>
+
+<div id="screen-upgrade" class="screen">
+  <h2>CHOOSE UPGRADE</h2>
+  <div id="upgrade-cards"></div>
+</div>
+
+<div id="screen-settings" class="screen">
+  <h2>SETTINGS</h2>
+  <label class="set-row"><input type="checkbox" id="set-mute"> Mute audio</label>
+  <label class="set-row"><input type="checkbox" id="set-vibration"> Vibration</label>
+  <label class="set-row"><input type="checkbox" id="set-flash"> Reduce flashing</label>
+  <label class="set-row"><input type="checkbox" id="set-lefthand"> Left-hand bomb button</label>
+  <button id="btn-settings-close" class="big-btn">DONE</button>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
