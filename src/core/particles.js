@@ -1,4 +1,4 @@
-// Particle system: sparks (streaks), dots, embers, shockwaves, flashes, floating text.
+// Particle system: sparks (streaks), dots (fast fillRect), embers, shockwaves, flashes, floating text.
 import { CONFIG } from '../config.js';
 import { glowSprite, drawGlow } from './sprites.js';
 
@@ -6,9 +6,11 @@ export class Particles {
   constructor(E) {
     this.E = E;
     this.list = []; // {x,y,vx,vy,life,maxLife,size,color,drag,grav,kind,text,maxR}
+    this._font = '';
   }
   burst(x, y, color, count, speed, size, life) {
     const cap = CONFIG.perf.maxParticles;
+    if (this.E._dprDropped) count = Math.max(1, Math.round(count * 0.5)); // low-FX mode
     for (let i = 0; i < count && this.list.length < cap; i++) {
       const a = Math.random() * Math.PI * 2;
       const s = speed * (0.3 + Math.random() * 0.7);
@@ -69,7 +71,9 @@ export class Particles {
         ctx.beginPath(); ctx.arc(p.x, p.y, p.size + (p.maxR - p.size) * (p.life / p.maxLife), 0, 6.283); ctx.stroke();
       } else if (p.kind === 'text') {
         ctx.globalAlpha = Math.max(0, k);
-        ctx.fillStyle = p.color; ctx.font = `700 ${p.size}px ui-monospace, monospace`;
+        const f = `700 ${p.size}px ui-monospace, monospace`;
+        if (f !== this._font) { ctx.font = f; this._font = f; }
+        ctx.fillStyle = p.color;
         ctx.textAlign = 'center'; ctx.fillText(p.text, p.x, p.y);
       } else if (p.kind === 'flash') {
         const size = p.maxR * 2 * (p.life / p.maxLife);
@@ -78,14 +82,12 @@ export class Particles {
         ctx.globalAlpha = Math.max(0, k);
         ctx.strokeStyle = p.color; ctx.lineWidth = Math.max(1, p.size * 0.5 * k); ctx.lineCap = 'round';
         ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx * 0.035, p.y - p.vy * 0.035); ctx.stroke();
-      } else if (p.kind === 'ember') {
-        ctx.globalAlpha = Math.max(0, k * (0.6 + 0.4 * Math.sin(p.life * 30)));
-        ctx.fillStyle = p.color;
-        ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(0.5, p.size * k), 0, 6.283); ctx.fill();
       } else {
-        ctx.globalAlpha = Math.max(0, k);
+        // dot + ember: fillRect is much cheaper than arc
+        ctx.globalAlpha = Math.max(0, k * (p.kind === 'ember' ? (0.6 + 0.4 * Math.sin(p.life * 30)) : 1));
         ctx.fillStyle = p.color;
-        ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(0.5, p.size * k), 0, 6.283); ctx.fill();
+        const s = Math.max(1, p.size * 2 * k);
+        ctx.fillRect(p.x - s / 2, p.y - s / 2, s, s);
       }
     }
     ctx.globalAlpha = 1;

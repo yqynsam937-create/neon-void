@@ -1,4 +1,5 @@
 // Engine: game loop (clamped dt), state machine, composition root, rendering.
+// Performance: baked background (1 draw call), DPR cap + adaptive quality drop, batched stars.
 import { CONFIG } from '../config.js';
 import { Pool } from './pool.js';
 import { Camera } from './camera.js';
@@ -35,8 +36,9 @@ export class Engine {
     this.audio.setEnabled(!this.settings.mute);
     this.input = new Input(canvas, { onAny: () => this.audio.init() });
     this.flashT = 0; this.flashColor = '#ffffff';
-    this.nebula = null; this._nebulaTheme = '';
-    this.vignette = null; this.vignetteRed = null;
+    this.bgCanvas = null; this._bgTheme = '';
+    this.vignetteRed = null;
+    this._dprDropped = false; this._slowFrames = 0; // adaptive quality
     this.resize();
     this.player = new Player(this);
     this.enemies = []; this.bullets = []; this.ebullets = []; this.pickups = [];
@@ -52,7 +54,7 @@ export class Engine {
     this.collisions = new Collisions(this);
     this.progression = new Progression(this);
     this.events = new EventManager(this);
-    this.stars = [];
+    this.stars = [[], [], []]; // parallax layers
     this.hooks = null;
     this._last = 0;
     window.addEventListener('resize', () => this.resize());
@@ -60,7 +62,7 @@ export class Engine {
     this._makeStars();
   }
   resize() {
-    this.dpr = Math.min(CONFIG.perf.maxDpr, window.devicePixelRatio || 1);
+    this.dpr = this._dprDropped ? 1 : Math.min(CONFIG.fx.dprCap, window.devicePixelRatio || 1);
     this.W = window.innerWidth; this.H = window.innerHeight;
     this.canvas.width = Math.round(this.W * this.dpr);
     this.canvas.height = Math.round(this.H * this.dpr);
@@ -72,18 +74,19 @@ export class Engine {
       this.player.y = Math.max(this.player.r, Math.min(this.H - this.player.r, this.player.y));
     }
     this._makeStars();
-    this._makeNebula();
-    this._makeVignette();
+    this._makeBackground();
+    this._makeVignetteRed();
   }
   _makeStars() {
-    this.stars = [];
+    this.stars = [[], [], []];
     const n = Math.round((this.W * this.H) / 9000);
     for (let i = 0; i < n; i++) {
-      const l = (Math.random() * 3) | 0; // parallax layer 0..2
-      this.stars.push({ x: Math.random() * this.W, y: Math.random() * this.H, s: 0.5 + l * 0.6 + Math.random() * 0.8, v: (12 + l * 22 + Math.random() * 20), l });
+      const l = (Math.random() * 3) | 0;
+      this.stars[l].push({ x: Math.random() * this.W, y: Math.random() * this.H, s: 0.5 + l * 0.6 + Math.random() * 0.8, v: 12 + l * 22 + Math.random() * 20 });
     }
   }
-  _makeNebula() {
+  // One baked canvas: bg color + nebula blobs + grid + black vignette. Drawn once per frame.
+  _makeBackground() {
     const c = document.createElement('canvas');
     c.width = Math.max(2, this.W >> 1); c.height = Math.max(2, this.H >> 1);
     const g = c.getContext('2d');
@@ -95,31 +98,46 @@ export class Engine {
       gr.addColorStop(0, hues[i % hues.length]); gr.addColorStop(1, 'rgba(0,0,0,0)');
       g.fillStyle = gr; g.fillRect(0, 0, c.width, c.height);
     }
-    this.nebula = c;
-    this._nebulaTheme = this.theme.bg;
+    // grid
+    g.strokeStyle = CONFIG.colors.grid; g.lineWidth = 1;
+    const gs = 56;
+    g.beginPath();
+    for (let x = 0; x <= c.width; x += gs) { g.moveTo(x, 0); g.lineTo(x, c.height); }
+    for (let y = 0; y <= c.height; y += gs) { g.moveTo(0, y); g.lineTo(c.width, y); }
+    g.stroke();
+    // vignette
+    const r = Math.hypot(c.width, c.height) / 2;
+    const vg = g.createRadialGradient(c.width / 2, c.height / 2, r * 0.55, c.width / 2, c.height / 2, r);
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(1, 'rgba(0,0,0,0.5)');
+    g.fillStyle = vg; g.fillRect(0, 0, c.width, c.height);
+    this.bgCanvas = c;
+    this._bgTheme = this.theme.bg;
   }
-  _makeVignette() {
-    const mk = edge => {
-      const c = document.createElement('canvas');
-      c.width = Math.max(2, this.W >> 1); c.height = Math.max(2, this.H >> 1);
-      const g = c.getContext('2d');
-      const r = Math.hypot(c.width, c.height) / 2;
-      const gr = g.createRadialGradient(c.width / 2, c.height / 2, r * 0.55, c.width / 2, c.height / 2, r);
-      gr.addColorStop(0, 'rgba(0,0,0,0)');
-      gr.addColorStop(1, edge);
-      g.fillStyle = gr; g.fillRect(0, 0, c.width, c.height);
-      return c;
-    };
-    this.vignette = mk('rgba(0,0,0,0.5)');
-    this.vignetteRed = mk('rgba(255,40,40,0.55)');
+  _makeVignetteRed() {
+    const c = document.createElement('canvas');
+    c.width = Math.max(2, this.W >> 1); c.height = Math.max(2, this.H >> 1);
+    const g = c.getContext('2d');
+    const r = Math.hypot(c.width, c.height) / 2;
+    const gr = g.createRadialGradient(c.width / 2, c.height / 2, r * 0.55, c.width / 2, c.height / 2, r);
+    gr.addColorStop(0, 'rgba(0,0,0,0)');
+    gr.addColorStop(1, 'rgba(255,40,40,0.55)');
+    g.fillStyle = gr; g.fillRect(0, 0, c.width, c.height);
+    this.vignetteRed = c;
   }
   start() { requestAnimationFrame(ts => this._loop(ts)); }
   _loop(ts) {
     requestAnimationFrame(t => this._loop(t));
     if (!this._last) this._last = ts;
-    let dt = (ts - this._last) / 1000;
+    const rawDt = (ts - this._last) / 1000;
     this._last = ts;
-    dt = Math.min(dt, 1 / 30); // clamp
+    const dt = Math.min(rawDt, 1 / 30); // clamp
+    // adaptive quality: sustained slow frames -> drop render resolution once
+    if (!this._dprDropped && rawDt > 0.026) {
+      if (++this._slowFrames > 90) { this._dprDropped = true; this.resize(); }
+    } else {
+      this._slowFrames = Math.max(0, this._slowFrames - 2);
+    }
     this.camera.update(dt);
     if (this.flashT > 0) this.flashT -= dt;
     const scale = this.camera.timeScale;
@@ -138,7 +156,9 @@ export class Engine {
     this.hooks?.onHud?.();
   }
   _bgUpdate(dt) {
-    for (const s of this.stars) { s.y += s.v * dt; if (s.y > this.H) { s.y = -2; s.x = Math.random() * this.W; } }
+    for (const layer of this.stars) {
+      for (const s of layer) { s.y += s.v * dt; if (s.y > this.H) { s.y = -2; s.x = Math.random() * this.W; } }
+    }
     // ambient embers around the menu ship
     if (this.state === 'menu' && Math.random() < 0.25) {
       this.particles.embers(this.player.x + (Math.random() - 0.5) * 60, this.player.y + 30, this.theme.player, 1);
@@ -175,11 +195,9 @@ export class Engine {
   }
   render() {
     const ctx = this.ctx;
-    if (this._nebulaTheme !== this.theme.bg) this._makeNebula();
-    ctx.fillStyle = this.theme.bg;
-    ctx.fillRect(0, 0, this.W, this.H);
-    if (this.nebula) ctx.drawImage(this.nebula, 0, 0, this.W, this.H);
-    this._drawGrid(ctx);
+    if (this._bgTheme !== this.theme.bg) this._makeBackground();
+    if (this.bgCanvas) ctx.drawImage(this.bgCanvas, 0, 0, this.W, this.H);
+    else { ctx.fillStyle = this.theme.bg; ctx.fillRect(0, 0, this.W, this.H); }
     ctx.save();
     this.camera.apply(ctx, this.W, this.H);
     this._drawStars(ctx);
@@ -195,8 +213,7 @@ export class Engine {
     this.particles.draw(ctx);
     ctx.globalCompositeOperation = 'source-over';
     ctx.restore();
-    // vignettes + flash (screen space)
-    if (this.vignette) { ctx.globalAlpha = 0.6; ctx.drawImage(this.vignette, 0, 0, this.W, this.H); ctx.globalAlpha = 1; }
+    // low-HP red vignette + damage flash (screen space)
     const p = this.player;
     if (this.state === 'playing' && p.alive && p.hp < 30 && this.vignetteRed) {
       ctx.globalAlpha = 0.3 + 0.25 * Math.sin(performance.now() / 160);
@@ -210,21 +227,13 @@ export class Engine {
       ctx.globalAlpha = 1;
     }
     if (this.boss.active && this.state === 'playing') this._drawBossBar(ctx);
-    if (this.input._stick && this.state === 'playing') this._drawStick(ctx);
-  }
-  _drawGrid(ctx) {
-    ctx.strokeStyle = CONFIG.colors.grid; ctx.lineWidth = 1;
-    const g = 56;
-    ctx.beginPath();
-    for (let x = 0; x <= this.W; x += g) { ctx.moveTo(x, 0); ctx.lineTo(x, this.H); }
-    for (let y = 0; y <= this.H; y += g) { ctx.moveTo(0, y); ctx.lineTo(this.W, y); }
-    ctx.stroke();
+    if (this.input._touch && this.state === 'playing') this._drawTouchMarker(ctx);
   }
   _drawStars(ctx) {
-    for (const s of this.stars) {
-      ctx.globalAlpha = 0.35 + s.l * 0.25;
-      ctx.fillStyle = '#cfe4ff';
-      ctx.fillRect(s.x, s.y, s.s, s.s);
+    ctx.fillStyle = '#cfe4ff';
+    for (let l = 0; l < 3; l++) {
+      ctx.globalAlpha = 0.35 + l * 0.25;
+      for (const s of this.stars[l]) ctx.fillRect(s.x, s.y, s.s, s.s);
     }
     ctx.globalAlpha = 1;
   }
@@ -236,12 +245,13 @@ export class Engine {
     ctx.fillStyle = '#fff'; ctx.font = '700 11px ui-monospace, monospace'; ctx.textAlign = 'center';
     ctx.fillText('BOSS', this.W / 2, y - 6);
   }
-  _drawStick(ctx) {
-    const s = this.input._stick;
-    ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(s.sx, s.sy, 46, 0, 6.283); ctx.stroke();
+  _drawTouchMarker(ctx) {
+    const t = this.input._touch;
+    const pulse = 1 + Math.sin(performance.now() / 200) * 0.15;
+    ctx.strokeStyle = 'rgba(255,255,255,0.4)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(t.x, t.y, 22 * pulse, 0, 6.283); ctx.stroke();
     ctx.fillStyle = 'rgba(255,255,255,0.5)';
-    ctx.beginPath(); ctx.arc(s.x, s.y, 18, 0, 6.283); ctx.fill();
+    ctx.beginPath(); ctx.arc(t.x, t.y, 4, 0, 6.283); ctx.fill();
   }
   // --- state actions ---
   setState(s) {

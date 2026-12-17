@@ -1,4 +1,4 @@
-// Player ship: movement, dash with i-frames + afterimages, bomb, auto-fire, orbitals, shield.
+// Player ship: finger-tracking movement, dash with i-frames + afterimages, bomb, auto-fire, orbitals, shield.
 // NOTE: damage stat is `dmg` — `damage()` is the method. Never name a stat `damage`.
 import { CONFIG } from '../config.js';
 import { glowSprite, drawGlow } from '../core/sprites.js';
@@ -10,11 +10,11 @@ export class Player {
   }
   reset() {
     const P = CONFIG.player;
-    this.x = this.E.W / 2; this.y = this.E.H * 0.72;
+    this.x = this.px = this.E.W / 2; this.y = this.py = this.E.H * 0.72;
     this.vx = 0; this.vy = 0; this.r = P.radius;
     this.hp = P.maxHp; this.maxHp = P.maxHp;
     this.fireRate = P.fireRate; this.dmg = P.damage;
-    this.projectiles = 1; this.pierce = 0; this.homing = 0; this.ricochet = 0; this.explosive = 0;
+    this.projectiles = 1; this.pierce = 0; this.homing = 0.6; this.ricochet = 0; this.explosive = 0;
     this.orbitals = 0; this.orbitalT = 0;
     this.magnet = P.magnetRadius; this.slowAura = 0;
     this.bombs = P.bombs; this.maxBombs = 3;
@@ -37,8 +37,7 @@ export class Player {
       this.ghosts[i].life -= dt;
       if (this.ghosts[i].life <= 0) this.ghosts.splice(i, 1);
     }
-    inp.pollKeyboard();
-    const mv = inp.moveVec;
+    const mv = inp.getMove(this); // keyboard wins, else ship follows the finger
     // dash trigger
     if (inp.consumeDash() && this.dashCd <= 0 && this.dashT <= 0) {
       this.dashT = P.dashTime; this.dashCd = P.dashCooldown;
@@ -50,6 +49,7 @@ export class Player {
       if (navigator.vibrate) navigator.vibrate(8);
       E.particles.burst(this.x, this.y, E.theme.player, 8, 120, 3, 0.3);
     }
+    this.px = this.x; this.py = this.y; // previous pos for swept collision
     if (this.dashT > 0) {
       this.dashT -= dt;
       this.vx = this.dashDx * P.dashSpeed; this.vy = this.dashDy * P.dashSpeed;
@@ -103,7 +103,11 @@ export class Player {
   }
   _fireAt(target) {
     const E = this.E, P = CONFIG.player;
-    const base = Math.atan2(target.y - this.y, target.x - this.x);
+    // lead the target: aim where it will be when the bullet arrives
+    const dist = Math.hypot(target.x - this.x, target.y - this.y);
+    const tt = dist / P.bulletSpeed;
+    const tx = target.x + (target.vx || 0) * tt, ty = target.y + (target.vy || 0) * tt;
+    const base = Math.atan2(ty - this.y, tx - this.x);
     const n = this.projectiles;
     const spreadStep = 0.14;
     for (let i = 0; i < n; i++) {

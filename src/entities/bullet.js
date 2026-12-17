@@ -1,19 +1,20 @@
-// Pooled bullet (player + enemy). Supports pierce, homing, ricochet, explosive. Glow-sprite rendering.
+// Pooled bullet (player + enemy). Supports pierce, homing, ricochet, explosive.
+// Stores previous position for swept (segment) collision — no tunneling at low FPS.
 import { CONFIG } from '../config.js';
-import { glowSprite, drawGlow } from '../core/sprites.js';
+import { glowSprite, drawGlow, bulletSprite } from '../core/sprites.js';
 
 export class Bullet {
   constructor() { this.reset(); }
   reset() {
     this.active = false;
-    this.x = 0; this.y = 0; this.vx = 0; this.vy = 0;
+    this.x = 0; this.y = 0; this.px = 0; this.py = 0; this.vx = 0; this.vy = 0;
     this.r = CONFIG.player.bulletRadius;
     this.dmg = 10; this.pierce = 0; this.homing = 0; this.ricochet = 0; this.explosive = 0;
     this.life = 0; this.hitSet = null; this.friendly = true;
   }
   spawn(x, y, angle, speed, dmg, opts) {
     const o = opts || {};
-    this.x = x; this.y = y;
+    this.x = this.px = x; this.y = this.py = y;
     this.vx = Math.cos(angle) * speed; this.vy = Math.sin(angle) * speed;
     this.dmg = dmg;
     this.pierce = o.pierce || 0; this.homing = o.homing || 0;
@@ -42,6 +43,7 @@ export class Bullet {
         this.vx = Math.cos(na) * sp; this.vy = Math.sin(na) * sp;
       }
     }
+    this.px = this.x; this.py = this.y;
     this.x += this.vx * dt; this.y += this.vy * dt;
     if (this.x < -30 || this.y < -30 || this.x > E.W + 30 || this.y > E.H + 30) this.active = false;
   }
@@ -53,13 +55,15 @@ export class Bullet {
   }
   draw(ctx, color) {
     if (!this.active) return;
-    const spr = glowSprite(color);
-    // motion trail ghosts
-    drawGlow(ctx, spr, this.x - this.vx * 0.018, this.y - this.vy * 0.018, this.r * 7, 0.35);
-    drawGlow(ctx, spr, this.x - this.vx * 0.036, this.y - this.vy * 0.036, this.r * 5, 0.18);
-    drawGlow(ctx, spr, this.x, this.y, this.r * 5.5, 0.95);
-    // hot core
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath(); ctx.arc(this.x, this.y, this.r * 0.45, 0, 6.283); ctx.fill();
+    if (this.friendly) {
+      // single baked capsule sprite, rotated along velocity
+      ctx.save(); ctx.translate(this.x, this.y); ctx.rotate(Math.atan2(this.vy, this.vx));
+      ctx.drawImage(bulletSprite(color), -this.r * 6, -this.r * 1.6, this.r * 12, this.r * 3.2);
+      ctx.restore();
+    } else {
+      drawGlow(ctx, glowSprite(color), this.x, this.y, this.r * 5, 0.95);
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(this.x, this.y, this.r * 0.45, 0, 6.283); ctx.fill();
+    }
   }
 }

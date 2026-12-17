@@ -112,7 +112,7 @@ export class Enemy {
       let d = bulletAngle - (this.shieldAngle + Math.PI);
       while (d > Math.PI) d -= Math.PI * 2;
       while (d < -Math.PI) d += Math.PI * 2;
-      if (Math.abs(d) < 1.15) { this.flashT = 0.08; return 0; }
+      if (Math.abs(d) < 0.85) { this.flashT = 0.08; return 0; }
     }
     this.hp -= amount; this.flashT = 0.08;
     return amount;

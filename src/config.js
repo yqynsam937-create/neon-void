@@ -7,7 +7,7 @@ export const CONFIG = {
     fireRate: 6.5,         // shots per second (base)
     damage: 11,
     bulletSpeed: 640,
-    bulletRadius: 4,
+    bulletRadius: 5,       // forgiving hitbox
     bulletLife: 1.4,
     dashCooldown: 1.5,     // s
     dashTime: 0.16,        // s
@@ -18,7 +18,7 @@ export const CONFIG = {
     bombRadius: 240,
     bombDamage: 70,
     magnetRadius: 95,
-    aimRange: 520,
+    aimRange: 560,
   },
   enemy: {
     drone:    { hp: 22, speed: 125, radius: 13, score: 50,  damage: 10, color: '#37e0ff' },
@@ -50,8 +50,8 @@ export const CONFIG = {
   },
   combo: { window: 3.0, perStep: 4, maxMult: 8 },
   coin: { score: 25, magnetSpeed: 420 },
-  fx: { spawnWarp: 0.35 },   // enemy warp-in duration (s)
-  perf: { maxDpr: 2, maxParticles: 420, maxBullets: 320, maxEnemies: 130, maxEbullets: 260 },
+  fx: { spawnWarp: 0.35, dprCap: 1.5 },   // warp-in duration + render resolution cap
+  perf: { maxDpr: 2, maxParticles: 300, maxBullets: 260, maxEnemies: 110, maxEbullets: 240 },
   colors: {
     bg: '#05060f', grid: 'rgba(80,120,255,0.07)',
     player: '#4df3ff', bullet: '#c8fbff',

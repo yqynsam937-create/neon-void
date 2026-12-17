@@ -1,5 +1,15 @@
-// Spatial-hash broad phase + circle tests. No O(n^2) sweeps in the hot loop.
+// Spatial-hash broad phase + SWEPT (segment vs circle) tests — no tunneling at low FPS.
 import { CONFIG } from '../config.js';
+
+// squared distance from point (px,py) to segment (x1,y1)-(x2,y2)
+function segDist2(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1, dy = y2 - y1;
+  const l2 = dx * dx + dy * dy || 1e-6;
+  let t = ((px - x1) * dx + (py - y1) * dy) / l2;
+  t = Math.max(0, Math.min(1, t));
+  const cx = x1 + t * dx, cy = y1 + t * dy;
+  return (px - cx) ** 2 + (py - cy) ** 2;
+}
 
 export class Collisions {
   constructor(E) { this.E = E; this.cell = 72; this.grid = new Map(); }
@@ -26,7 +36,7 @@ export class Collisions {
   update() {
     const E = this.E, p = E.player;
     this._buildGrid();
-    // player bullets vs enemies (+boss, +asteroids)
+    // player bullets vs enemies (+boss, +asteroids) — swept segment test
     for (const b of E.bullets) {
       if (!b.active) continue;
       let consumed = false;
@@ -34,11 +44,15 @@ export class Collisions {
         if (consumed || !e.active) return;
         if (b.hitSet && b.hitSet.has(e)) return;
         const rr = e.r + b.r;
-        if ((e.x - b.x) ** 2 + (e.y - b.y) ** 2 < rr * rr) {
+        if (segDist2(e.x, e.y, b.px, b.py, b.x, b.y) < rr * rr) {
           const ang = Math.atan2(b.vy, b.vx);
           const dealt = e.damage(b.dmg, ang);
-          E.particles.burst(b.x, b.y, e.color, 3, 120, 2, 0.25);
-          if (dealt > 0 && e.hp <= 0) E.killEnemy(e);
+          if (dealt === 0) {
+            E.particles.burst(b.x, b.y, '#ffd84d', 2, 100, 2, 0.2); // shield blocked
+          } else {
+            E.particles.burst(b.x, b.y, e.color, 3, 120, 2, 0.25);
+            if (e.hp <= 0) E.killEnemy(e);
+          }
           if (b.explosive > 0) { this._explode(b, e); consumed = true; return; }
           if (b.pierce > 0) { b.pierce--; if (b.hitSet) b.hitSet.add(e); }
           else if (b.ricochet > 0) {
@@ -56,7 +70,7 @@ export class Collisions {
       // boss
       if (!consumed && E.boss.active) {
         const bo = E.boss, rr = bo.r + b.r;
-        if ((bo.x - b.x) ** 2 + (bo.y - b.y) ** 2 < rr * rr) {
+        if (segDist2(bo.x, bo.y, b.px, b.py, b.x, b.y) < rr * rr) {
           bo.damage(b.dmg);
           E.particles.burst(b.x, b.y, CONFIG.colors.boss, 3, 120, 2, 0.25);
           if (bo.hp <= 0) E.killBoss();
@@ -70,7 +84,7 @@ export class Collisions {
         for (const o of E.events.objects) {
           if (o.kind !== 'asteroid' || !o.active) continue;
           const rr = o.r + b.r;
-          if ((o.x - b.x) ** 2 + (o.y - b.y) ** 2 < rr * rr) {
+          if (segDist2(o.x, o.y, b.px, b.py, b.x, b.y) < rr * rr) {
             o.hp -= b.dmg;
             E.particles.burst(b.x, b.y, '#b8a88a', 3, 120, 2, 0.25);
             if (o.hp <= 0) {
@@ -84,21 +98,21 @@ export class Collisions {
       }
       if (consumed) b.active = false;
     }
-    // enemy bullets vs player
+    // enemy bullets vs player — swept (player dashes fast)
     if (p.alive) {
       for (const b of E.ebullets) {
         if (!b.active) continue;
         const rr = p.r + b.r;
-        if ((p.x - b.x) ** 2 + (p.y - b.y) ** 2 < rr * rr) {
+        if (segDist2(p.x, p.y, b.px, b.py, b.x, b.y) < rr * rr) {
           b.active = false;
           p.damage(b.dmg);
         }
       }
-      // enemies vs player (contact)
+      // enemies vs player (contact) — swept on the player's movement segment
       for (const e of E.enemies) {
         if (!e.active || e.spawnT > 0) continue;
         const rr = p.r + e.r;
-        if ((p.x - e.x) ** 2 + (p.y - e.y) ** 2 < rr * rr) {
+        if (segDist2(e.x, e.y, p.px, p.py, p.x, p.y) < rr * rr) {
           if (e.type === 'kamikaze') e.explode(E);
           else { p.damage(e.dmg); e.hp = 0; E.killEnemy(e); }
         }
@@ -106,7 +120,7 @@ export class Collisions {
       // boss contact
       if (E.boss.active) {
         const bo = E.boss, rr = p.r + bo.r;
-        if ((p.x - bo.x) ** 2 + (p.y - bo.y) ** 2 < rr * rr) p.damage(20);
+        if (segDist2(bo.x, bo.y, p.px, p.py, p.x, p.y) < rr * rr) p.damage(20);
       }
     }
   }

@@ -5,7 +5,7 @@ Mobile space arcade shooter — touch-first, 60 FPS, procedural WebAudio, zero d
 **Play it:** https://YOUR-USERNAME.github.io/neon-void/ (after GitHub Pages is enabled)
 
 ## Controls
-- **Drag anywhere** — move the ship (relative virtual stick, finger capture keeps tracking)
+- **Touch & drag** — the ship follows your finger (offset above the fingertip so it stays visible)
 - **Auto-fire** — the ship aims and shoots on its own; you focus on dodging
 - **» button or second finger tap** — Dash (with i-frames + afterimages)
 - **💣 button** — Bomb: clears nearby bullets, damages everything in range
