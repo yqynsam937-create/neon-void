@@ -1,50 +1,23 @@
-# 🚀 NEON VOID
+# DUSTLINE — Carry the Last Light
 
-Mobile space arcade shooter — touch-first, 60 FPS, procedural WebAudio, zero dependencies.
-
-**Play it:** https://YOUR-USERNAME.github.io/neon-void/ (after GitHub Pages is enabled)
+A new, portrait-first pixel-art arcade runner: no shooting, no virtual joystick. Guide a rooftop courier across a sleeping city, keep the lantern alive, and carry the last light home.
 
 ## Controls
-- **Touch & drag** — the ship follows your finger (offset above the fingertip so it stays visible)
-- **Auto-fire** — the ship aims and shoots on its own; you focus on dodging
-- **» button or second finger tap** — Dash (with i-frames + afterimages)
-- **💣 button** — Bomb: clears nearby bullets, damages everything in range
-- **❚❚ button** — Pause (auto-pauses when the tab loses focus)
-- Desktop: WASD / arrows to move, Space = Dash, B = Bomb, Esc/P = Pause
-
-## Gameplay
-- 6 enemy types: Drone, Shooter, Splitter, Kamikaze, Shielder, Sniper
-- Boss every 5 waves — 3 designs, 3 phases each (radial, spiral, laser sweep, summons)
-- Dynamic Wave Director: difficulty adapts to your performance — no two waves alike
-- Surprise events every 20–30s: swarm, asteroids, mines, black hole, treasure wave
-- Combo multiplier for chained kills (breaks when you take a hit)
-- 11 upgrades, pick 1 of 3 cards after bosses / every 3 waves
-- Best score, best wave and best combo saved locally
+- **Touch:** drag across the track to switch lanes; tap or swipe up to leap; swipe down to slide.
+- **Keyboard:** Left / Right or A / D to change lanes, Space / Up to leap, Down to slide, Esc / P to pause.
+- Collect golden sparks, dodge crates, jump broken roof gaps, and slide under signal beams. Three hearts per run; best score is saved locally.
 
 ## Run locally
-ES modules require a local server (they don't work via `file://`):
+Serve this directory over HTTP (ES modules and the offline worker require it):
 
-```bash
+```sh
 python3 -m http.server 8000
-# open http://localhost:8000
 ```
 
-Or just open the GitHub Pages link above. Works fully offline after the first visit (PWA).
+Open `http://localhost:8000`.
 
-## Architecture
-Multi-file ES modules, no bundler, no build step:
-
-```
-index.html            # structure only
-styles/               # main.css, hud.css, screens.css
-src/
-  main.js             # composition root
-  config.js           # every tunable in one place
-  core/               # engine, input, audio, pool, particles, camera, storage
-  entities/           # player, bullet, enemy, boss, pickup, event
-  systems/            # waves, spawner, upgrades, combo, collisions, progression
-  ui/                 # hud, screens, settings
-```
-
-Rules: one-way dependencies (entities/systems never import ui), no magic numbers outside
-`config.js`, zero allocations in the game loop (object pooling), spatial-hash collisions.
+## Technical notes
+- Native ES modules; no bundler, external fonts, image downloads, or runtime dependencies.
+- Pixel scene rendered at 180 × 390 and nearest-neighbor scaled for phones.
+- Procedural sound and vibration are optional; mute is remembered.
+- PWA manifest and cache-first service worker support offline runs after first load.

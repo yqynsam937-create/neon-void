@@ -1,80 +1,87 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#05060f">
-<title>NEON VOID — Space Arcade</title>
-<link rel="manifest" href="./manifest.webmanifest">
-<link rel="icon" href="./icon.svg" type="image/svg+xml">
-<link rel="icon" href="./icon-192.png" type="image/png" sizes="192x192">
-<link rel="stylesheet" href="./styles/main.css">
-<link rel="stylesheet" href="./styles/hud.css">
-<link rel="stylesheet" href="./styles/screens.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#17182f">
+  <meta name="description" content="DUSTLINE — a pixel-art rooftop runner. Carry the last lantern across the sleeping city.">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+  <title>DUSTLINE — Carry the Last Light</title>
 </head>
 <body>
-<canvas id="game"></canvas>
+  <div class="ambient-grid" aria-hidden="true"></div>
+  <main class="shell">
+    <section class="cabinet" aria-label="DUSTLINE arcade game">
+      <div class="cabinet-bar">
+        <div class="brand-lockup"><span class="brand-mark">✦</span><span>DUSTLINE</span></div>
+        <span class="cabinet-label">ROOFTOP ARCADE · 01</span>
+      </div>
+      <div class="game-frame" id="game-stage" data-state="menu">
+        <canvas id="game-canvas" aria-label="DUSTLINE game. Drag to steer, tap to jump, swipe down to slide."></canvas>
+        <div class="hud" id="hud" hidden>
+          <div class="hud-top">
+            <div class="score-block"><span class="eyebrow">DISTANCE SCORE</span><strong id="score-value">00000</strong><span class="meters" id="distance-value">0m</span></div>
+            <div class="hud-right">
+              <div class="heart-row" aria-label="Lives"><span class="heart">◆</span><span class="heart">◆</span><span class="heart">◆</span></div>
+              <div class="shard-counter"><span class="shard-icon">✦</span><span id="shards-value">00</span><span id="combo-value" class="combo-value"></span></div>
+            </div>
+          </div>
+        </div>
+        <button class="pause-button" id="pause-button" aria-label="Pause" hidden>Ⅱ</button>
 
-<div id="hud" class="hidden">
-  <div id="hud-top">
-    <div id="hp-wrap"><div id="hp-fill"></div><span id="hp-text">100</span></div>
-    <div id="score-wrap"><div id="score">0</div><div id="wave">WAVE 1</div></div>
-  </div>
-  <div id="combo"></div>
-  <div id="dash-wrap"><div id="dash-fill"></div></div>
-</div>
+        <section class="screen-layer start-layer" id="start-screen" aria-label="Start game">
+          <div class="title-mark"><span class="title-star">✦</span><span>THE LAST LANTERN</span></div>
+          <h1>DUSTLINE</h1>
+          <p class="tagline">CARRY THE LAST LIGHT<br>ACROSS THE SLEEPING CITY</p>
+          <div class="story-tag"><span class="story-dot"></span><span>ONE RUN. THREE HEARTS. A CITY OF SECRETS.</span></div>
+          <button class="primary-button" id="start-button"><span>START RUN</span><b>↗</b></button>
+          <div class="menu-controls"><span>DRAG TO STEER</span><i></i><span>TAP TO LEAP</span><i></i><span>SWIPE DOWN TO SLIDE</span></div>
+          <div class="menu-bottom"><span>BEST <b id="menu-best">00000</b></span><button class="sound-button" id="sound-button">♪ ON</button></div>
+        </section>
 
-<div id="banner"></div>
+        <section class="screen-layer pause-layer" id="pause-screen" aria-label="Paused" hidden>
+          <div class="pause-card">
+            <span class="pause-kicker">TAKE A BREATH</span>
+            <h2>PAUSED</h2>
+            <p>The lantern is still burning.</p>
+            <button class="primary-button" id="resume-button"><span>KEEP RUNNING</span><b>↗</b></button>
+            <span class="key-hint">PRESS ESC OR P TO RESUME</span>
+          </div>
+        </section>
 
-<button id="btn-pause" class="hidden" aria-label="Pause">❚❚</button>
-<button id="btn-dash" class="hidden" aria-label="Dash">»</button>
-<button id="btn-bomb" class="hidden" aria-label="Bomb">💣<span id="bomb-count">2</span></button>
+        <section class="screen-layer over-layer" id="over-screen" aria-label="Run over" hidden>
+          <div class="over-card">
+            <span class="over-kicker">THE WIND GOT THERE FIRST</span>
+            <h2>RUN ENDED</h2>
+            <p class="over-score-label">DISTANCE SCORE</p>
+            <strong class="over-score" id="result-score">00000</strong>
+            <div class="over-best">PERSONAL BEST <b id="result-best">00000</b></div>
+            <button class="primary-button" id="restart-button"><span>RUN IT BACK</span><b>↻</b></button>
+          </div>
+        </section>
+        <div class="device-caption" aria-hidden="true"><span></span><i></i><span></span></div>
+      </div>
+      <div class="cabinet-foot"><span>BUILT FOR THE BLUE HOUR</span><span>✦ &nbsp; NO COINS REQUIRED &nbsp; ✦</span></div>
+    </section>
 
-<div id="screen-menu" class="screen show">
-  <h1 class="title">NEON<span>VOID</span></h1>
-  <p class="tagline">TOUCH SPACE ARCADE SHOOTER</p>
-  <div id="menu-best" class="best">BEST 0</div>
-  <div id="menu-stats" class="stats"></div>
-  <button id="btn-start" class="big-btn">▶ PLAY</button>
-  <button id="btn-settings-menu" class="ghost-btn">⚙ SETTINGS</button>
-  <p class="howto">Touch &amp; drag — the ship follows your finger · Auto-fire<br>» = Dash · 💣 = Bomb · Survive the waves!</p>
-</div>
-
-<div id="screen-pause" class="screen">
-  <h2>PAUSED</h2>
-  <button id="btn-resume" class="big-btn">▶ RESUME</button>
-  <button id="btn-restart-pause" class="ghost-btn">↻ RESTART</button>
-  <button id="btn-settings-pause" class="ghost-btn">⚙ SETTINGS</button>
-  <button id="btn-menu-pause" class="ghost-btn">⌂ MENU</button>
-</div>
-
-<div id="screen-gameover" class="screen">
-  <h2 class="over-title">GAME OVER</h2>
-  <div id="over-newbest" class="newbest">★ NEW BEST ★</div>
-  <div class="over-grid">
-    <div><label>SCORE</label><b id="over-score">0</b></div>
-    <div><label>BEST</label><b id="over-best">0</b></div>
-    <div><label>WAVE</label><b id="over-wave">1</b></div>
-    <div><label>KILLS</label><b id="over-kills">0</b></div>
-  </div>
-  <button id="btn-restart-over" class="big-btn">↻ ONE MORE RUN</button>
-  <button id="btn-menu-over" class="ghost-btn">⌂ MENU</button>
-</div>
-
-<div id="screen-upgrade" class="screen">
-  <h2>CHOOSE UPGRADE</h2>
-  <div id="upgrade-cards"></div>
-</div>
-
-<div id="screen-settings" class="screen">
-  <h2>SETTINGS</h2>
-  <label class="set-row"><input type="checkbox" id="set-mute"> Mute audio</label>
-  <label class="set-row"><input type="checkbox" id="set-vibration"> Vibration</label>
-  <label class="set-row"><input type="checkbox" id="set-flash"> Reduce flashing</label>
-  <label class="set-row"><input type="checkbox" id="set-lefthand"> Left-hand bomb button</label>
-  <button id="btn-settings-close" class="big-btn">DONE</button>
-</div>
-
-<script type="module" src="./src/main.js"></script>
+    <aside class="side-panel">
+      <div class="side-kicker"><span class="status-dot"></span> AN ORIGINAL ARCADE RUN</div>
+      <h2>One last<br><em>light</em> to carry.</h2>
+      <p class="side-copy">A courier, a hoverboard, and the old rooftops at blue hour. Keep the lantern lit long enough to find the way home.</p>
+      <div class="side-divider"></div>
+      <div class="side-stat"><span>PERSONAL BEST</span><strong id="side-best">00000</strong></div>
+      <div class="side-divider"></div>
+      <div class="control-guide">
+        <div class="guide-row"><span class="guide-key">↔</span><span><b>Drag</b><small>Track your finger to switch lanes</small></span></div>
+        <div class="guide-row"><span class="guide-key">TAP</span><span><b>Leap</b><small>Clear the broken roof gaps</small></span></div>
+        <div class="guide-row"><span class="guide-key">↓</span><span><b>Slide</b><small>Slip under the low signal beams</small></span></div>
+        <div class="guide-row"><span class="guide-key">ESC</span><span><b>Pause</b><small>Take the rooftops at your pace</small></span></div>
+      </div>
+      <div class="side-footer"><span class="pixel-star">✦</span><span>FIND THE BEACON BEFORE DAWN.</span></div>
+    </aside>
+  </main>
+  <script type="module" src="./src/main.js"></script>
 </body>
 </html>
