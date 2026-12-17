@@ -34,6 +34,9 @@ export class Engine {
     this.audio = new AudioEngine();
     this.audio.setEnabled(!this.settings.mute);
     this.input = new Input(canvas, { onAny: () => this.audio.init() });
+    this.flashT = 0; this.flashColor = '#ffffff';
+    this.nebula = null; this._nebulaTheme = '';
+    this.vignette = null; this.vignetteRed = null;
     this.resize();
     this.player = new Player(this);
     this.enemies = []; this.bullets = []; this.ebullets = []; this.pickups = [];
@@ -64,12 +67,51 @@ export class Engine {
     this.canvas.style.width = this.W + 'px';
     this.canvas.style.height = this.H + 'px';
     this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    if (this.player) {
+      this.player.x = Math.max(this.player.r, Math.min(this.W - this.player.r, this.player.x));
+      this.player.y = Math.max(this.player.r, Math.min(this.H - this.player.r, this.player.y));
+    }
     this._makeStars();
+    this._makeNebula();
+    this._makeVignette();
   }
   _makeStars() {
     this.stars = [];
     const n = Math.round((this.W * this.H) / 9000);
-    for (let i = 0; i < n; i++) this.stars.push({ x: Math.random() * this.W, y: Math.random() * this.H, s: Math.random() * 1.8 + 0.4, v: 12 + Math.random() * 40 });
+    for (let i = 0; i < n; i++) {
+      const l = (Math.random() * 3) | 0; // parallax layer 0..2
+      this.stars.push({ x: Math.random() * this.W, y: Math.random() * this.H, s: 0.5 + l * 0.6 + Math.random() * 0.8, v: (12 + l * 22 + Math.random() * 20), l });
+    }
+  }
+  _makeNebula() {
+    const c = document.createElement('canvas');
+    c.width = Math.max(2, this.W >> 1); c.height = Math.max(2, this.H >> 1);
+    const g = c.getContext('2d');
+    g.fillStyle = this.theme.bg; g.fillRect(0, 0, c.width, c.height);
+    const hues = ['rgba(60,40,160,0.20)', 'rgba(20,120,180,0.16)', 'rgba(160,40,120,0.12)', 'rgba(40,180,140,0.10)'];
+    for (let i = 0; i < 5; i++) {
+      const x = Math.random() * c.width, y = Math.random() * c.height, r = 120 + Math.random() * 220;
+      const gr = g.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, hues[i % hues.length]); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr; g.fillRect(0, 0, c.width, c.height);
+    }
+    this.nebula = c;
+    this._nebulaTheme = this.theme.bg;
+  }
+  _makeVignette() {
+    const mk = edge => {
+      const c = document.createElement('canvas');
+      c.width = Math.max(2, this.W >> 1); c.height = Math.max(2, this.H >> 1);
+      const g = c.getContext('2d');
+      const r = Math.hypot(c.width, c.height) / 2;
+      const gr = g.createRadialGradient(c.width / 2, c.height / 2, r * 0.55, c.width / 2, c.height / 2, r);
+      gr.addColorStop(0, 'rgba(0,0,0,0)');
+      gr.addColorStop(1, edge);
+      g.fillStyle = gr; g.fillRect(0, 0, c.width, c.height);
+      return c;
+    };
+    this.vignette = mk('rgba(0,0,0,0.5)');
+    this.vignetteRed = mk('rgba(255,40,40,0.55)');
   }
   start() { requestAnimationFrame(ts => this._loop(ts)); }
   _loop(ts) {
@@ -79,19 +121,33 @@ export class Engine {
     this._last = ts;
     dt = Math.min(dt, 1 / 30); // clamp
     this.camera.update(dt);
+    if (this.flashT > 0) this.flashT -= dt;
     const scale = this.camera.timeScale;
     if (this.state === 'playing') this.update(dt * scale);
-    else if (this.state === 'menu' || this.state === 'gameover') this._bgUpdate(dt);
+    else if (this.state === 'menu' || this.state === 'gameover') {
+      this._bgUpdate(dt);
+      if (this.state === 'menu' && this.player.alive) {
+        // idle ship floating behind the menu
+        this.player.x = this.W / 2;
+        this.player.y = this.H * 0.40 + Math.sin(performance.now() / 600) * 8;
+        this.player.vx = 0; this.player.vy = 0;
+      }
+    }
+    else if (this.state === 'paused' && this.input.consumePause()) this.resume();
     this.render();
     this.hooks?.onHud?.();
   }
   _bgUpdate(dt) {
     for (const s of this.stars) { s.y += s.v * dt; if (s.y > this.H) { s.y = -2; s.x = Math.random() * this.W; } }
+    // ambient embers around the menu ship
+    if (this.state === 'menu' && Math.random() < 0.25) {
+      this.particles.embers(this.player.x + (Math.random() - 0.5) * 60, this.player.y + 30, this.theme.player, 1);
+    }
+    this.particles.update(dt);
   }
   update(dt) {
     this.time += dt;
     this._bgUpdate(dt);
-    this.particles.update(dt);
     this.player.update(dt);
     if (this.input.consumeBomb()) this.bomb();
     if (this.input.consumePause()) this.pause();
@@ -119,21 +175,40 @@ export class Engine {
   }
   render() {
     const ctx = this.ctx;
+    if (this._nebulaTheme !== this.theme.bg) this._makeNebula();
     ctx.fillStyle = this.theme.bg;
     ctx.fillRect(0, 0, this.W, this.H);
+    if (this.nebula) ctx.drawImage(this.nebula, 0, 0, this.W, this.H);
     this._drawGrid(ctx);
     ctx.save();
-    this.camera.apply(ctx);
+    this.camera.apply(ctx, this.W, this.H);
     this._drawStars(ctx);
     this.events.draw(ctx);
     for (const p of this.pickups) p.draw(ctx);
     for (const e of this.enemies) e.draw(ctx);
     if (this.boss.active) this.boss.draw(ctx);
+    if (this.player.alive && this.state !== 'gameover') this.player.draw(ctx);
+    // additive glow layer: bullets + particles
+    ctx.globalCompositeOperation = 'lighter';
     for (const b of this.ebullets) b.draw(ctx, CONFIG.colors.ebullet);
     for (const b of this.bullets) b.draw(ctx, this.theme.bullet);
-    if (this.state !== 'menu') this.player.draw(ctx);
     this.particles.draw(ctx);
+    ctx.globalCompositeOperation = 'source-over';
     ctx.restore();
+    // vignettes + flash (screen space)
+    if (this.vignette) { ctx.globalAlpha = 0.6; ctx.drawImage(this.vignette, 0, 0, this.W, this.H); ctx.globalAlpha = 1; }
+    const p = this.player;
+    if (this.state === 'playing' && p.alive && p.hp < 30 && this.vignetteRed) {
+      ctx.globalAlpha = 0.3 + 0.25 * Math.sin(performance.now() / 160);
+      ctx.drawImage(this.vignetteRed, 0, 0, this.W, this.H);
+      ctx.globalAlpha = 1;
+    }
+    if (this.flashT > 0) {
+      ctx.globalAlpha = Math.min(0.4, (this.flashT / 0.25) * 0.4);
+      ctx.fillStyle = this.flashColor;
+      ctx.fillRect(0, 0, this.W, this.H);
+      ctx.globalAlpha = 1;
+    }
     if (this.boss.active && this.state === 'playing') this._drawBossBar(ctx);
     if (this.input._stick && this.state === 'playing') this._drawStick(ctx);
   }
@@ -146,8 +221,12 @@ export class Engine {
     ctx.stroke();
   }
   _drawStars(ctx) {
-    ctx.fillStyle = 'rgba(200,220,255,0.7)';
-    for (const s of this.stars) ctx.fillRect(s.x, s.y, s.s, s.s);
+    for (const s of this.stars) {
+      ctx.globalAlpha = 0.35 + s.l * 0.25;
+      ctx.fillStyle = '#cfe4ff';
+      ctx.fillRect(s.x, s.y, s.s, s.s);
+    }
+    ctx.globalAlpha = 1;
   }
   _drawBossBar(ctx) {
     const bo = this.boss;
@@ -165,7 +244,11 @@ export class Engine {
     ctx.beginPath(); ctx.arc(s.x, s.y, 18, 0, 6.283); ctx.fill();
   }
   // --- state actions ---
-  setState(s) { this.state = s; this.hooks?.onState?.(s); }
+  setState(s) {
+    this.state = s;
+    this.input.dashQueued = false; this.input.bombQueued = false; this.input.pauseQueued = false;
+    this.hooks?.onState?.(s);
+  }
   startGame() {
     this.audio.init();
     this.score = 0; this.kills = 0; this.time = 0;
@@ -180,13 +263,15 @@ export class Engine {
   }
   pause() { if (this.state === 'playing') { this.setState('paused'); this.audio.ui(); } }
   resume() { if (this.state === 'paused') { this.setState('playing'); this.audio.ui(); } }
-  toMenu() { this.setState('menu'); }
+  toMenu() { this.player.reset(); this.setState('menu'); }
   gameOver() {
     this.setState('gameover');
     this.audio.explosion(true);
-    this.camera.shake(18);
+    this.camera.shake(18); this.camera.punch(0.94);
+    this.flashT = 0.4; this.flashColor = '#ffffff';
     this.particles.burst(this.player.x, this.player.y, this.theme.player, 40, 320, 4, 0.8);
     this.particles.shockwave(this.player.x, this.player.y, this.theme.player, 140);
+    this.particles.flash(this.player.x, this.player.y, this.theme.player, 120, 0.35);
     if (this.score > this.best) { this.best = this.score; saveBest(this.best); }
     this.settings.bestCombo = Math.max(this.settings.bestCombo, this.combo.best);
     this.settings.bestWave = Math.max(this.settings.bestWave, this.waves.wave);
@@ -209,8 +294,11 @@ export class Engine {
     if (this.state !== 'playing' || !p.alive || p.bombs <= 0) return;
     p.bombs--;
     this.audio.bomb();
-    this.camera.shake(14); this.camera.hitStop(0.06);
+    if (navigator.vibrate) navigator.vibrate([30, 40, 30]);
+    this.camera.shake(14); this.camera.hitStop(0.06); this.camera.punch(1.1);
+    this.flashT = 0.25; this.flashColor = '#ffe066';
     this.particles.shockwave(p.x, p.y, '#ffe066', CONFIG.player.bombRadius);
+    this.particles.flash(p.x, p.y, '#ffe066', CONFIG.player.bombRadius * 0.7, 0.3);
     this.particles.burst(p.x, p.y, '#ffe066', 30, 380, 4, 0.6);
     for (const b of this.ebullets) { if (Math.hypot(b.x - p.x, b.y - p.y) < CONFIG.player.bombRadius) b.active = false; }
     for (const e of [...this.enemies]) {
@@ -230,6 +318,8 @@ export class Engine {
     const e = this.enemyPool.obtain();
     e.spawn(type, x, y, this.waves.hpMul(), this.waves.spMul());
     this.enemies.push(e);
+    const col = (CONFIG.enemy[type] || CONFIG.enemy.drone).color;
+    this.particles.shockwave(x, y, col, 42); // warp-in portal
   }
   spawnBoss(variant) { this.boss.spawn(variant, this.waves.wave, this); }
   spawnPickup(kind, x, y) {
@@ -259,11 +349,20 @@ export class Engine {
     if (!e.active) return;
     e.active = false;
     this.kills++;
+    const before = this.combo.mult;
     this.combo.addKill();
+    if (this.combo.mult > before) {
+      this.particles.text(this.player.x, this.player.y - 30, 'x' + this.combo.mult + '!', '#ff4dd8', 20);
+      this.audio.milestone();
+    }
     this.addScore(e.score, e.x, e.y);
     this.particles.burst(e.x, e.y, e.color, 16, 240, 3, 0.5);
     this.particles.shockwave(e.x, e.y, e.color, 50);
-    this.camera.shake(3); this.camera.hitStop(0.03);
+    this.particles.flash(e.x, e.y, e.color, 46, 0.2);
+    this.camera.shake(3);
+    // hit-stop only on chunky kills — constant hit-stop feels like stutter
+    if (e.maxHp >= 40) this.camera.hitStop(0.035);
+    else if (Math.random() < 0.25) this.camera.hitStop(0.015);
     this.audio.explosion(false);
     if (e.type === 'splitter') {
       for (let i = 0; i < 3; i++) {
@@ -276,6 +375,7 @@ export class Engine {
     else if (roll < 0.13) this.spawnPickup('heart', e.x, e.y);
     else if (roll < 0.15) this.spawnPickup('bomb', e.x, e.y);
     else if (roll < 0.17) this.spawnPickup('upgrade', e.x, e.y);
+    else if (roll < 0.19) this.spawnPickup('risk', e.x, e.y);
   }
   killBoss() {
     const bo = this.boss;
@@ -284,7 +384,8 @@ export class Engine {
     this.addScore(CONFIG.boss.score, bo.x, bo.y);
     this.particles.burst(bo.x, bo.y, CONFIG.colors.boss, 50, 380, 5, 0.9);
     this.particles.shockwave(bo.x, bo.y, CONFIG.colors.boss, 180);
-    this.camera.shake(16); this.camera.hitStop(0.12);
+    this.particles.flash(bo.x, bo.y, CONFIG.colors.boss, 150, 0.4);
+    this.camera.shake(16); this.camera.hitStop(0.12); this.camera.punch(1.12);
     this.audio.explosion(true);
     for (const b of this.ebullets) b.active = false;
     for (let i = 0; i < 6; i++) this.spawnPickup('coin', bo.x + (Math.random() - 0.5) * 120, bo.y + (Math.random() - 0.5) * 120);

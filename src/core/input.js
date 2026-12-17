@@ -1,4 +1,5 @@
-// Unified input: relative virtual stick (touch), mouse, keyboard.
+// Unified input: relative virtual stick (touch/mouse), keyboard.
+// Pointer capture keeps tracking even if the finger slides off the canvas edge.
 // Second finger tap = dash. Bomb via DOM button or 'B'. Pause via button or Esc/P.
 export class Input {
   constructor(canvas, hooks) {
@@ -18,6 +19,7 @@ export class Input {
     const up = e => this._up(e);
     c.addEventListener('pointerup', up);
     c.addEventListener('pointercancel', up);
+    c.addEventListener('lostpointercapture', up);
     c.addEventListener('contextmenu', e => e.preventDefault());
     window.addEventListener('keydown', e => {
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
@@ -27,7 +29,10 @@ export class Input {
       if (e.key === 'Escape' || e.key.toLowerCase() === 'p') this.pauseQueued = true;
       this.hooks.onAny?.();
     });
-    window.addEventListener('keyup', e => this.keys.delete(e.key.toLowerCase()));
+    window.addEventListener('keyup', e => {
+      if (e.key === ' ') e.preventDefault(); // stop Space re-activating focused buttons
+      this.keys.delete(e.key.toLowerCase());
+    });
     window.addEventListener('blur', () => {
       this.keys.clear(); this._pointers.clear(); this._stick = null;
       this.moveVec.x = this.moveVec.y = this.moveVec.mag = 0;
@@ -35,6 +40,7 @@ export class Input {
   }
   _down(e) {
     e.preventDefault();
+    try { this.canvas.setPointerCapture(e.pointerId); } catch { /* mouse */ }
     this.hooks.onAny?.();
     this._pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (this._pointers.size === 1) {
@@ -55,6 +61,7 @@ export class Input {
   }
   _up(e) {
     this._pointers.delete(e.pointerId);
+    try { this.canvas.releasePointerCapture(e.pointerId); } catch { /* already released */ }
     if (this._stick && this._stick.id === e.pointerId) {
       this._stick = null;
       this.moveVec.x = this.moveVec.y = this.moveVec.mag = 0;

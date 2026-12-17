@@ -26,6 +26,10 @@ export class WaveDirector {
   start() { this.nextWave(); }
   nextWave() {
     const E = this.E, W = CONFIG.wave;
+    // measure the PREVIOUS wave's performance before resetting the counter
+    const prevKills = E.kills - this.waveStartKills;
+    const hpFrac = E.player.hp / E.player.maxHp;
+    this.perf = Math.max(0.75, Math.min(1.35, 0.9 + prevKills * 0.015 - (1 - hpFrac) * 0.15));
     this.wave++;
     this.waveComplete = false;
     this.waveStartKills = E.kills;
@@ -37,10 +41,6 @@ export class WaveDirector {
       E.particles.text(E.W / 2, E.H * 0.3, '⚠ BOSS ⚠', '#ff5d5d', 26);
       this.queue = [];
     } else {
-      // performance-adjusted budget (tension curve)
-      const kills = E.kills - this.waveStartKills;
-      const hpFrac = E.player.hp / E.player.maxHp;
-      this.perf = Math.max(0.75, Math.min(1.35, 0.9 + kills * 0.02 - (1 - hpFrac) * 0.1));
       const budget = Math.round(W.baseBudget * Math.pow(W.budgetGrowth, this.wave - 1) * this.perf);
       const types = typesForWave(this.wave);
       let b = budget;
@@ -56,6 +56,7 @@ export class WaveDirector {
     }
     this.spawnT = 0.6;
     E.progression.onWave(this.wave);
+    E.hooks?.onBanner?.(isBoss ? '⚠ BOSS ⚠' : 'WAVE ' + this.wave);
   }
   update(dt) {
     const E = this.E, W = CONFIG.wave;
@@ -88,6 +89,8 @@ export class WaveDirector {
             this.nextWave();
           }
         }
+      } else {
+        this.betweenT = 0; // don't bank time while enemies remain
       }
     }
   }

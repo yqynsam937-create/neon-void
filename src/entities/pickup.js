@@ -1,5 +1,11 @@
 // Pickups: coins, hearts, bombs, upgrade stars, risk boxes. Magnet attraction to player.
 import { CONFIG } from '../config.js';
+import { glowSprite, drawGlow } from '../core/sprites.js';
+
+const KIND_COLOR = {
+  coin: CONFIG.colors.coin, heart: CONFIG.colors.heart, bomb: '#ffe066',
+  upgrade: CONFIG.colors.upgrade, risk: '#ff5d5d',
+};
 
 export class Pickup {
   constructor() { this.reset(); }
@@ -57,7 +63,10 @@ export class Pickup {
   draw(ctx) {
     if (!this.active) return;
     const blink = this.life < 3 && ((this.t * 8) | 0) % 2 === 0;
-    ctx.save(); ctx.translate(this.x, this.y);
+    const col = KIND_COLOR[this.kind] || '#fff';
+    const bobY = Math.sin(this.t * 4) * 3;
+    drawGlow(ctx, glowSprite(col), this.x, this.y + bobY, this.r * 4.5, blink ? 0.2 : 0.55);
+    ctx.save(); ctx.translate(this.x, this.y + bobY);
     ctx.globalAlpha = blink ? 0.4 : 1;
     if (this.kind === 'coin') {
       ctx.fillStyle = CONFIG.colors.coin;
@@ -72,7 +81,8 @@ export class Pickup {
       ctx.strokeStyle = '#ffe066'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(0, -6); ctx.quadraticCurveTo(6, -12, 10, -8); ctx.stroke();
     } else {
-      const col = this.kind === 'risk' ? '#ff5d5d' : CONFIG.colors.upgrade;
+      // upgrade / risk star (spinning)
+      ctx.rotate(this.t * 2);
       ctx.strokeStyle = col; ctx.lineWidth = 2.5;
       ctx.beginPath();
       for (let i = 0; i < 10; i++) {

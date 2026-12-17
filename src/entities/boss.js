@@ -1,5 +1,6 @@
 // Three bosses, three phases each. Patterns: radial burst, spiral streams, laser sweep + summons.
 import { CONFIG } from '../config.js';
+import { glowSprite, drawGlow } from '../core/sprites.js';
 
 export class Boss {
   constructor() { this.reset(); }
@@ -26,7 +27,15 @@ export class Boss {
     const p = E.player;
     if (this.enterT > 0) { this.enterT -= dt; this.y += (E.H * 0.22 - this.y) * Math.min(1, dt * 2.2); return; }
     const frac = this.hp / this.maxHp;
-    this.phase = frac > 0.66 ? 1 : frac > 0.33 ? 2 : 3;
+    const np = frac > 0.66 ? 1 : frac > 0.33 ? 2 : 3;
+    if (np !== this.phase) {
+      this.phase = np;
+      E.particles.shockwave(this.x, this.y, CONFIG.colors.boss, 160);
+      E.particles.flash(this.x, this.y, CONFIG.colors.boss, 120, 0.3);
+      E.camera.punch(1.06); E.camera.shake(8);
+      E.hooks?.onBanner?.('PHASE ' + np);
+      E.audio.warn();
+    }
     // hover + sway
     this.x += Math.sin(this.t * (0.5 + this.phase * 0.25)) * 60 * dt;
     this.y = E.H * 0.22 + Math.sin(this.t * 0.9) * 26;
@@ -71,8 +80,12 @@ export class Boss {
   }
   draw(ctx) {
     if (!this.active) return;
-    const c = this.flashT > 0 ? '#ffffff' : CONFIG.colors.boss;
+    const base = this.phase === 3 ? '#ff5d5d' : CONFIG.colors.boss;
+    const c = this.flashT > 0 ? '#ffffff' : base;
+    drawGlow(ctx, glowSprite(base), this.x, this.y, this.r * 5, 0.4);
     ctx.save(); ctx.translate(this.x, this.y);
+    const enterK = this.enterT > 0 ? 1 - this.enterT / 1.6 : 1;
+    ctx.scale(enterK, enterK);
     ctx.strokeStyle = c; ctx.lineWidth = 3; ctx.lineJoin = 'round';
     const r = this.r;
     ctx.rotate(this.t * 0.6);
@@ -85,7 +98,8 @@ export class Boss {
     }
     ctx.closePath(); ctx.stroke();
     ctx.rotate(-this.t * 1.2);
-    ctx.beginPath(); ctx.arc(0, 0, r * 0.45, 0, 6.283); ctx.stroke();
+    const corePulse = 1 + Math.sin(this.t * 6) * 0.12;
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.45 * corePulse, 0, 6.283); ctx.stroke();
     ctx.fillStyle = c; ctx.beginPath(); ctx.arc(0, 0, 5, 0, 6.283); ctx.fill();
     ctx.restore();
     // laser sweep visual for variant 2

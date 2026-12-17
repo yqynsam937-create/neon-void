@@ -17,6 +17,7 @@ E.hooks = {
   },
   onHud: () => hud.sync(),
   onUpgrade: list => screens.showUpgrades(list),
+  onBanner: text => hud.showBanner(text),
 };
 screens.show('menu');
 hud.setVisible(false);

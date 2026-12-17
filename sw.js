@@ -1,11 +1,11 @@
 // Service Worker: cache-first for full offline play after first visit.
-const CACHE = 'neonvoid-v1';
+const CACHE = 'neonvoid-v2';
 const FILES = [
-  './', './index.html', './manifest.webmanifest', './icon.svg',
+  './', './index.html', './manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png',
   './styles/main.css', './styles/hud.css', './styles/screens.css',
   './src/main.js', './src/config.js',
   './src/core/engine.js', './src/core/input.js', './src/core/audio.js', './src/core/pool.js',
-  './src/core/particles.js', './src/core/camera.js', './src/core/storage.js',
+  './src/core/particles.js', './src/core/camera.js', './src/core/storage.js', './src/core/sprites.js',
   './src/entities/player.js', './src/entities/bullet.js', './src/entities/enemy.js',
   './src/entities/boss.js', './src/entities/pickup.js', './src/entities/event.js',
   './src/systems/waves.js', './src/systems/spawner.js', './src/systems/upgrades.js',

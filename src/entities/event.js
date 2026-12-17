@@ -1,11 +1,17 @@
 // Surprise events every 20-30s: swarm, asteroids, mines, black hole, treasure wave.
 import { CONFIG } from '../config.js';
+import { glowSprite, drawGlow } from '../core/sprites.js';
 
 class Asteroid {
   constructor(x, y, vx, vy, r, hp) {
     this.kind = 'asteroid';
     this.x = x; this.y = y; this.vx = vx; this.vy = vy;
     this.r = r; this.hp = hp; this.rot = Math.random() * 6; this.active = true;
+    this.craters = [
+      { x: -r * 0.3, y: -r * 0.2, r: r * 0.22 },
+      { x: r * 0.25, y: r * 0.3, r: r * 0.16 },
+      { x: r * 0.1, y: -r * 0.45, r: r * 0.12 },
+    ];
   }
   update(dt, E) {
     this.x += this.vx * dt; this.y += this.vy * dt; this.rot += dt * 0.5;
@@ -27,25 +33,32 @@ class Asteroid {
       const px = Math.cos(a) * rr, py = Math.sin(a) * rr;
       i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
     }
-    ctx.closePath(); ctx.stroke(); ctx.restore();
+    ctx.closePath(); ctx.stroke();
+    ctx.strokeStyle = 'rgba(184,168,138,0.5)'; ctx.lineWidth = 1;
+    for (const cr of this.craters) { ctx.beginPath(); ctx.arc(cr.x, cr.y, cr.r, 0, 6.283); ctx.stroke(); }
+    ctx.restore();
   }
 }
 
 class Mine {
-  constructor(x, y) { this.kind = 'mine'; this.x = x; this.y = y; this.r = 9; this.t = 0; this.active = true; }
+  constructor(x, y) { this.kind = 'mine'; this.x = x; this.y = y; this.r = 9; this.t = 0; this.active = true; this.blink = 5; }
   update(dt, E) {
     this.t += dt;
     const p = E.player;
-    if (Math.hypot(p.x - this.x, p.y - this.y) < 64) {
+    const d = Math.hypot(p.x - this.x, p.y - this.y);
+    this.blink = d < 120 ? 16 : 5; // blinks faster as you approach
+    if (d < 64) {
       this.active = false;
       E.particles.burst(this.x, this.y, '#ff5d5d', 24, 300, 4, 0.5);
       E.particles.shockwave(this.x, this.y, '#ff5d5d', 90);
+      E.particles.flash(this.x, this.y, '#ff5d5d', 80, 0.25);
       E.camera.shake(8); E.audio.explosion(false);
-      if (Math.hypot(p.x - this.x, p.y - this.y) < 60) p.damage(18);
+      if (d < 60) p.damage(18);
     }
   }
   draw(ctx) {
-    const pulse = 1 + Math.sin(this.t * 6) * 0.2;
+    const pulse = 1 + Math.sin(this.t * this.blink) * 0.2;
+    drawGlow(ctx, glowSprite('#ff5d5d'), this.x, this.y, this.r * 4, 0.35);
     ctx.save(); ctx.translate(this.x, this.y);
     ctx.strokeStyle = '#ff5d5d'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(0, 0, this.r * pulse, 0, 6.283); ctx.stroke();
@@ -78,6 +91,7 @@ class BlackHole {
     if (d < this.r + p.r) p.damage(6);
   }
   draw(ctx) {
+    drawGlow(ctx, glowSprite('#b26bff'), this.x, this.y, this.r * 5, 0.5);
     ctx.save(); ctx.translate(this.x, this.y);
     const k = 1 - this.t / this.dur;
     ctx.strokeStyle = `rgba(178,107,255,${0.7 * k})`; ctx.lineWidth = 3;
@@ -129,7 +143,16 @@ export class EventManager {
         this.objects.push(new Asteroid(x, y, vx, vy, 16 + Math.random() * 14, 30));
       }
     } else if (kind === 'mines') {
-      for (let i = 0; i < 9; i++) this.objects.push(new Mine(40 + Math.random() * (E.W - 80), 40 + Math.random() * (E.H - 80)));
+      for (let i = 0; i < 9; i++) {
+        // never spawn a mine on top of the player
+        let x = 0, y = 0, tries = 0;
+        do {
+          x = 40 + Math.random() * (E.W - 80);
+          y = 40 + Math.random() * (E.H - 80);
+          tries++;
+        } while (Math.hypot(E.player.x - x, E.player.y - y) < 90 && tries < 6);
+        this.objects.push(new Mine(x, y));
+      }
     } else if (kind === 'blackhole') {
       this.objects.push(new BlackHole(E.W * (0.3 + Math.random() * 0.4), E.H * (0.25 + Math.random() * 0.3)));
     } else if (kind === 'treasure') {

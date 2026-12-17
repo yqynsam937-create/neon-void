@@ -1,5 +1,7 @@
-// Player ship: movement, dash with i-frames, bomb, auto-fire, orbitals, shield.
+// Player ship: movement, dash with i-frames + afterimages, bomb, auto-fire, orbitals, shield.
+// NOTE: damage stat is `dmg` — `damage()` is the method. Never name a stat `damage`.
 import { CONFIG } from '../config.js';
+import { glowSprite, drawGlow } from '../core/sprites.js';
 
 export class Player {
   constructor(E) {
@@ -11,22 +13,30 @@ export class Player {
     this.x = this.E.W / 2; this.y = this.E.H * 0.72;
     this.vx = 0; this.vy = 0; this.r = P.radius;
     this.hp = P.maxHp; this.maxHp = P.maxHp;
-    this.fireRate = P.fireRate; this.damage = P.damage;
+    this.fireRate = P.fireRate; this.dmg = P.damage;
     this.projectiles = 1; this.pierce = 0; this.homing = 0; this.ricochet = 0; this.explosive = 0;
     this.orbitals = 0; this.orbitalT = 0;
     this.magnet = P.magnetRadius; this.slowAura = 0;
     this.bombs = P.bombs; this.maxBombs = 3;
     this.dashCd = 0; this.dashT = 0; this.iframes = 0; this.dashDx = 0; this.dashDy = -1;
+    this.hitCd = 0;
     this.fireT = 0; this.shieldT = 0; this.shieldCd = 0; this.alive = true;
     this.flashT = 0; this.trailT = 0;
+    this.ghosts = []; // dash afterimages {x, y, life}
   }
-  get invulnerable() { return this.iframes > 0 || this.dashT > 0; }
+  get invulnerable() { return this.iframes > 0 || this.dashT > 0 || this.hitCd > 0; }
   update(dt) {
     const E = this.E, P = CONFIG.player, inp = E.input;
     if (!this.alive) return;
     this.dashCd = Math.max(0, this.dashCd - dt);
     this.iframes = Math.max(0, this.iframes - dt);
+    this.hitCd = Math.max(0, this.hitCd - dt);
     this.flashT = Math.max(0, this.flashT - dt);
+    // decay dash ghosts
+    for (let i = this.ghosts.length - 1; i >= 0; i--) {
+      this.ghosts[i].life -= dt;
+      if (this.ghosts[i].life <= 0) this.ghosts.splice(i, 1);
+    }
     inp.pollKeyboard();
     const mv = inp.moveVec;
     // dash trigger
@@ -37,11 +47,14 @@ export class Player {
       const l = Math.hypot(dx, dy);
       this.dashDx = dx / l; this.dashDy = dy / l;
       E.audio.dash();
+      if (navigator.vibrate) navigator.vibrate(8);
       E.particles.burst(this.x, this.y, E.theme.player, 8, 120, 3, 0.3);
     }
     if (this.dashT > 0) {
       this.dashT -= dt;
       this.vx = this.dashDx * P.dashSpeed; this.vy = this.dashDy * P.dashSpeed;
+      this.ghosts.push({ x: this.x, y: this.y, life: 0.28 });
+      if (this.ghosts.length > 14) this.ghosts.shift();
       E.particles.trail(this.x, this.y, E.theme.player, 5);
     } else {
       this.vx = mv.x * P.speed; this.vy = mv.y * P.speed;
@@ -73,7 +86,7 @@ export class Player {
           const a = E.time * 2.4 + (i / this.orbitals) * Math.PI * 2;
           const ox = this.x + Math.cos(a) * 34, oy = this.y + Math.sin(a) * 34;
           const t = this._nearestEnemyFrom(ox, oy);
-          if (t) E.fireBullet(ox, oy, Math.atan2(t.y - oy, t.x - ox), P.bulletSpeed, this.damage * 0.7, {});
+          if (t) E.fireBullet(ox, oy, Math.atan2(t.y - oy, t.x - ox), P.bulletSpeed, this.dmg * 0.7, {});
         }
       }
     }
@@ -95,10 +108,12 @@ export class Player {
     const spreadStep = 0.14;
     for (let i = 0; i < n; i++) {
       const a = base + (i - (n - 1) / 2) * spreadStep;
-      E.fireBullet(this.x, this.y - this.r * 0.5, a, P.bulletSpeed, this.damage, {
+      E.fireBullet(this.x, this.y - this.r * 0.5, a, P.bulletSpeed, this.dmg, {
         pierce: this.pierce, homing: this.homing, ricochet: this.ricochet, explosive: this.explosive,
       });
     }
+    // muzzle flash
+    E.particles.flash(this.x + Math.cos(base) * this.r, this.y - this.r * 0.5 + Math.sin(base) * this.r, E.theme.bullet, 22, 0.08);
   }
   damage(amount) {
     const E = this.E;
@@ -110,39 +125,66 @@ export class Player {
       return false;
     }
     this.hp -= amount;
+    this.hitCd = CONFIG.player.hitCd; // brief mercy window — no instant melt
     this.flashT = 0.18;
     E.combo.reset();
     E.camera.shake(10); E.camera.hitStop(0.05);
     E.audio.hit();
     if (E.settings.vibration && navigator.vibrate) navigator.vibrate(60);
-    if (!E.settings.reduceFlash) E.particles.shockwave(this.x, this.y, '#ffffff', 70);
+    if (!E.settings.reduceFlash) { E.particles.shockwave(this.x, this.y, '#ffffff', 70); E.flashT = 0.16; E.flashColor = '#ff3b30'; }
     E.particles.burst(this.x, this.y, '#ff5d5d', 14, 200, 3, 0.4);
     if (this.hp <= 0) { this.hp = 0; this.alive = false; E.gameOver(); }
     return true;
   }
   heal(n) { this.hp = Math.min(this.maxHp, this.hp + n); }
+  _hullPath(ctx) {
+    const r = this.r;
+    ctx.beginPath();
+    ctx.moveTo(0, -r - 3); ctx.lineTo(r * 0.85, r * 0.75); ctx.lineTo(0, r * 0.35); ctx.lineTo(-r * 0.85, r * 0.75);
+    ctx.closePath();
+  }
   draw(ctx) {
     if (!this.alive) return;
     const E = this.E;
+    const c = E.theme.player;
+    // dash afterimages
+    for (const g of this.ghosts) {
+      ctx.save(); ctx.translate(g.x, g.y);
+      ctx.globalAlpha = (g.life / 0.28) * 0.5;
+      ctx.strokeStyle = c; ctx.lineWidth = 2;
+      this._hullPath(ctx); ctx.stroke();
+      ctx.restore();
+    }
     const blink = this.iframes > 0 && ((E.time * 20) | 0) % 2 === 0;
     ctx.save(); ctx.translate(this.x, this.y);
+    // banking tilt toward horizontal velocity
+    const tilt = Math.max(-0.35, Math.min(0.35, this.vx / 900));
+    ctx.rotate(tilt);
     if (blink) ctx.globalAlpha = 0.45;
-    const c = E.theme.player;
-    // engine flame
-    const fl = 8 + Math.random() * 8;
+    // engine glow + flame
+    drawGlow(ctx, glowSprite('#ff9d4d'), 0, this.r * 0.9, 34, 0.8);
+    const fl = 9 + Math.sin(E.time * 42) * 3 + Math.random() * 4;
     ctx.fillStyle = '#ff9d4d';
     ctx.beginPath(); ctx.moveTo(-4, this.r * 0.7); ctx.lineTo(0, this.r * 0.7 + fl); ctx.lineTo(4, this.r * 0.7); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#ffe9c8';
+    ctx.beginPath(); ctx.moveTo(-2, this.r * 0.7); ctx.lineTo(0, this.r * 0.7 + fl * 0.55); ctx.lineTo(2, this.r * 0.7); ctx.closePath(); ctx.fill();
     // hull
     ctx.strokeStyle = c; ctx.lineWidth = 2.5; ctx.lineJoin = 'round';
-    ctx.beginPath();
-    ctx.moveTo(0, -this.r - 3); ctx.lineTo(this.r * 0.85, this.r * 0.75); ctx.lineTo(0, this.r * 0.35); ctx.lineTo(-this.r * 0.85, this.r * 0.75);
-    ctx.closePath(); ctx.stroke();
+    this._hullPath(ctx); ctx.stroke();
     ctx.fillStyle = 'rgba(255,255,255,0.85)';
     ctx.beginPath(); ctx.arc(0, -2, 2.6, 0, 6.283); ctx.fill();
-    // shield bubble
+    // shield bubble: rotating hex ring
     if (this.shieldT > 0) {
-      ctx.strokeStyle = 'rgba(77,243,255,0.8)'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(0, 0, this.r + 9, 0, 6.283); ctx.stroke();
+      ctx.strokeStyle = 'rgba(77,243,255,0.85)'; ctx.lineWidth = 2;
+      ctx.setLineDash([10, 7]); ctx.lineDashOffset = -E.time * 40;
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + E.time * 1.5;
+        const px = Math.cos(a) * (this.r + 10), py = Math.sin(a) * (this.r + 10);
+        i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+      }
+      ctx.closePath(); ctx.stroke();
+      ctx.setLineDash([]);
     }
     // dash cooldown arc
     if (this.dashCd > 0) {

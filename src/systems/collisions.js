@@ -7,7 +7,7 @@ export class Collisions {
   _buildGrid() {
     this.grid.clear();
     for (const e of this.E.enemies) {
-      if (!e.active) continue;
+      if (!e.active || e.spawnT > 0) continue; // warping-in enemies are untouchable
       const k = this._key((e.x / this.cell) | 0, (e.y / this.cell) | 0);
       let arr = this.grid.get(k);
       if (!arr) { arr = []; this.grid.set(k, arr); }
@@ -96,11 +96,11 @@ export class Collisions {
       }
       // enemies vs player (contact)
       for (const e of E.enemies) {
-        if (!e.active) continue;
+        if (!e.active || e.spawnT > 0) continue;
         const rr = p.r + e.r;
         if ((p.x - e.x) ** 2 + (p.y - e.y) ** 2 < rr * rr) {
           if (e.type === 'kamikaze') e.explode(E);
-          else { p.damage(e.damage); e.hp = 0; E.killEnemy(e); }
+          else { p.damage(e.dmg); e.hp = 0; E.killEnemy(e); }
         }
       }
       // boss contact

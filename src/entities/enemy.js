@@ -1,5 +1,7 @@
 // Six enemy types with distinct behaviors: Drone, Shooter, Splitter, Kamikaze, Shielder, Sniper.
+// NOTE: contact stat is `dmg` — `damage()` is the method. Never name a stat `damage`.
 import { CONFIG } from '../config.js';
+import { glowSprite, drawGlow } from '../core/sprites.js';
 
 export class Enemy {
   constructor() { this.reset(); }
@@ -7,32 +9,39 @@ export class Enemy {
     this.active = false; this.type = 'drone';
     this.x = 0; this.y = 0; this.vx = 0; this.vy = 0;
     this.hp = 1; this.maxHp = 1; this.r = 12; this.speed = 100;
-    this.score = 50; this.damage = 10; this.color = '#fff';
+    this.score = 50; this.dmg = 10; this.color = '#fff';
     this.t = 0; this.fireT = 0; this.state = 0; this.stateT = 0; this.flashT = 0;
-    this.angle = 0; this.shieldAngle = 0;
+    this.angle = 0; this.shieldAngle = 0; this.spawnT = 0; this.phase = 0; this.recoil = 0;
   }
   spawn(type, x, y, hpMul, spMul) {
     const cfg = CONFIG.enemy[type] || CONFIG.enemy.drone;
     this.type = type; this.x = x; this.y = y; this.vx = 0; this.vy = 0;
     this.maxHp = this.hp = Math.round(cfg.hp * hpMul);
     this.r = cfg.radius; this.speed = cfg.speed * spMul;
-    this.score = cfg.score; this.damage = cfg.damage; this.color = cfg.color;
+    this.score = cfg.score; this.dmg = cfg.damage; this.color = cfg.color;
     this.t = Math.random() * 10; this.fireT = 1 + Math.random() * 1.5;
     this.state = 0; this.stateT = 0; this.flashT = 0; this.active = true;
+    this.spawnT = CONFIG.fx.spawnWarp; this.phase = Math.random() * 6.28; this.recoil = 0;
   }
   update(dt, E) {
     if (!this.active) return;
     const p = E.player;
     this.t += dt; this.flashT = Math.max(0, this.flashT - dt);
+    if (this.spawnT > 0) this.spawnT -= dt;
+    this.recoil = Math.max(0, this.recoil - dt * 6);
     const dx = p.x - this.x, dy = p.y - this.y;
     const dist = Math.hypot(dx, dy) || 1;
     const ux = dx / dist, uy = dy / dist;
     const slow = p.slowAura > 0 && dist < 190 ? 0.65 : 1;
     switch (this.type) {
-      case 'drone': case 'mini': case 'splitter':
-        this.vx = ux * this.speed * slow; this.vy = uy * this.speed * slow;
+      case 'drone': case 'mini': case 'splitter': {
+        // organic wobble perpendicular to seek direction
+        const wob = Math.sin(this.t * 3 + this.phase) * 22;
+        this.vx = (ux * this.speed + -uy * wob) * slow;
+        this.vy = (uy * this.speed + ux * wob) * slow;
         this.angle = Math.atan2(dy, dx);
         break;
+      }
       case 'shooter': {
         const want = 250;
         const dir = dist > want + 30 ? 1 : dist < want - 30 ? -1 : 0;
@@ -41,7 +50,11 @@ export class Enemy {
         this.vy = (uy * dir + ux * strafe) * this.speed * slow;
         this.angle = Math.atan2(dy, dx);
         this.fireT -= dt;
-        if (this.fireT <= 0 && dist < 460) { this.fireT = 2.1; E.efire(this.x, this.y, Math.atan2(dy, dx), 240, 10); E.audio.eshoot(); }
+        if (this.fireT <= 0 && dist < 460 && this.spawnT <= 0) {
+          this.fireT = 2.1; this.recoil = 1;
+          E.efire(this.x, this.y, Math.atan2(dy, dx), 240, 10);
+          E.audio.eshoot();
+        }
         break;
       }
       case 'kamikaze': {
@@ -53,6 +66,7 @@ export class Enemy {
         if (dist < 90 && this.state === 0) { this.state = 1; this.stateT = 0.45; }
         if (this.state === 1) {
           this.stateT -= dt;
+          if (Math.random() < 0.4) E.particles.trail(this.x, this.y, this.color, 3);
           if (this.stateT <= 0) { this.explode(E); return; }
         }
         this.angle = Math.atan2(this.vy, this.vx);
@@ -70,7 +84,7 @@ export class Enemy {
         this.angle = Math.atan2(dy, dx);
         if (this.state === 0) {
           this.fireT -= dt;
-          if (this.fireT <= 0 && dist < 560) { this.state = 1; this.stateT = 0.8; E.audio.warn(); }
+          if (this.fireT <= 0 && dist < 560 && this.spawnT <= 0) { this.state = 1; this.stateT = 0.8; E.audio.warn(); }
         } else if (this.state === 1) {
           this.stateT -= dt;
           if (this.stateT <= 0) { this.state = 0; this.fireT = 2.6; E.efire(this.x, this.y, Math.atan2(p.y - this.y, p.x - this.x), 520, 16); E.audio.eshoot(); }
@@ -86,9 +100,10 @@ export class Enemy {
     const p = E.player;
     E.particles.burst(this.x, this.y, this.color, 22, 260, 4, 0.5);
     E.particles.shockwave(this.x, this.y, this.color, 80);
+    E.particles.flash(this.x, this.y, this.color, 70, 0.25);
     E.camera.shake(6); E.audio.explosion(false);
     const d = Math.hypot(p.x - this.x, p.y - this.y);
-    if (d < 70) p.damage(this.damage);
+    if (d < 70) p.damage(this.dmg);
     this.active = false;
   }
   damage(amount, bulletAngle) {
@@ -105,7 +120,22 @@ export class Enemy {
   draw(ctx) {
     if (!this.active) return;
     const c = this.flashT > 0 ? '#ffffff' : this.color;
+    const warp = CONFIG.fx.spawnWarp;
+    const k = this.spawnT > 0 ? 1 - this.spawnT / warp : 1;
+    // warp-in ring
+    if (this.spawnT > 0) {
+      ctx.save();
+      ctx.globalAlpha = this.spawnT / warp;
+      ctx.strokeStyle = this.color; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(this.x, this.y, this.r * (2.2 - k * 1.2), 0, 6.283); ctx.stroke();
+      ctx.restore();
+    }
+    drawGlow(ctx, glowSprite(this.color), this.x, this.y, this.r * 4.2, 0.28 * k);
     ctx.save(); ctx.translate(this.x, this.y);
+    const sc = 0.3 + 0.7 * (1 - Math.pow(1 - k, 3)); // ease-out scale-in
+    ctx.scale(sc, sc);
+    // shooter recoil offset
+    if (this.recoil > 0) ctx.translate(-Math.cos(this.angle) * this.recoil * 3, -Math.sin(this.angle) * this.recoil * 3);
     ctx.strokeStyle = c; ctx.lineWidth = 2; ctx.lineJoin = 'round';
     const r = this.r;
     switch (this.type) {
@@ -138,7 +168,9 @@ export class Enemy {
       case 'shielder': {
         ctx.beginPath(); ctx.arc(0, 0, r, 0, 6.283); ctx.stroke();
         ctx.rotate(this.shieldAngle);
+        ctx.globalAlpha = 0.75 + 0.25 * Math.sin(this.t * 6);
         ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(0, 0, r + 5, -1.15, 1.15); ctx.stroke();
+        ctx.globalAlpha = 1;
         break;
       }
       case 'sniper': {
@@ -148,9 +180,10 @@ export class Enemy {
       }
     }
     ctx.restore();
-    // sniper telegraph
+    // sniper telegraph (animated dashes)
     if (this.type === 'sniper' && this.state === 1) {
-      ctx.save(); ctx.strokeStyle = 'rgba(255,93,93,0.5)'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 6]);
+      ctx.save(); ctx.strokeStyle = 'rgba(255,93,93,0.5)'; ctx.lineWidth = 1.5;
+      ctx.setLineDash([6, 6]); ctx.lineDashOffset = -this.t * 40;
       ctx.beginPath(); ctx.moveTo(this.x, this.y); ctx.lineTo(this.x + Math.cos(this.angle) * 600, this.y + Math.sin(this.angle) * 600); ctx.stroke();
       ctx.restore();
     }

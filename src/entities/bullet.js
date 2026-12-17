@@ -1,5 +1,6 @@
-// Pooled bullet (player + enemy). Supports pierce, homing, ricochet, explosive.
+// Pooled bullet (player + enemy). Supports pierce, homing, ricochet, explosive. Glow-sprite rendering.
 import { CONFIG } from '../config.js';
+import { glowSprite, drawGlow } from '../core/sprites.js';
 
 export class Bullet {
   constructor() { this.reset(); }
@@ -52,13 +53,13 @@ export class Bullet {
   }
   draw(ctx, color) {
     if (!this.active) return;
-    const a = Math.atan2(this.vy, this.vx);
-    ctx.save(); ctx.translate(this.x, this.y); ctx.rotate(a);
-    ctx.strokeStyle = color; ctx.lineWidth = this.r * 1.4; ctx.lineCap = 'round';
-    ctx.globalAlpha = 0.35;
-    ctx.beginPath(); ctx.moveTo(-this.r * 3.2, 0); ctx.lineTo(0, 0); ctx.stroke();
-    ctx.globalAlpha = 1; ctx.lineWidth = this.r * 0.9;
-    ctx.beginPath(); ctx.moveTo(-this.r * 2.2, 0); ctx.lineTo(this.r * 1.2, 0); ctx.stroke();
-    ctx.restore();
+    const spr = glowSprite(color);
+    // motion trail ghosts
+    drawGlow(ctx, spr, this.x - this.vx * 0.018, this.y - this.vy * 0.018, this.r * 7, 0.35);
+    drawGlow(ctx, spr, this.x - this.vx * 0.036, this.y - this.vy * 0.036, this.r * 5, 0.18);
+    drawGlow(ctx, spr, this.x, this.y, this.r * 5.5, 0.95);
+    // hot core
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(this.x, this.y, this.r * 0.45, 0, 6.283); ctx.fill();
   }
 }

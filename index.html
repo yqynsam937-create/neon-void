@@ -7,6 +7,7 @@
 <title>NEON VOID — Space Arcade</title>
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="./icon.svg" type="image/svg+xml">
+<link rel="icon" href="./icon-192.png" type="image/png" sizes="192x192">
 <link rel="stylesheet" href="./styles/main.css">
 <link rel="stylesheet" href="./styles/hud.css">
 <link rel="stylesheet" href="./styles/screens.css">
@@ -23,7 +24,10 @@
   <div id="dash-wrap"><div id="dash-fill"></div></div>
 </div>
 
+<div id="banner"></div>
+
 <button id="btn-pause" class="hidden" aria-label="Pause">❚❚</button>
+<button id="btn-dash" class="hidden" aria-label="Dash">»</button>
 <button id="btn-bomb" class="hidden" aria-label="Bomb">💣<span id="bomb-count">2</span></button>
 
 <div id="screen-menu" class="screen show">
@@ -33,7 +37,7 @@
   <div id="menu-stats" class="stats"></div>
   <button id="btn-start" class="big-btn">▶ PLAY</button>
   <button id="btn-settings-menu" class="ghost-btn">⚙ SETTINGS</button>
-  <p class="howto">Drag to move · Auto-fire · 2nd finger = Dash · 💣 = Bomb<br>Survive the waves. Kill the bosses. Chase the combo.</p>
+  <p class="howto">Drag to move · Auto-fire · » = Dash · 💣 = Bomb<br>Survive the waves. Kill the bosses. Chase the combo.</p>
 </div>
 
 <div id="screen-pause" class="screen">

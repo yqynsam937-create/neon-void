@@ -54,6 +54,7 @@ export class AudioEngine {
   ui() { this._osc('sine', 520, this._now(), 0.06, 0.12); }
   warn() { const t = this._now(); this._osc('square', 440, t, 0.12, 0.15); this._osc('square', 440, t + 0.16, 0.12, 0.15); }
   upgrade() { const t = this._now(); [523, 659, 784].forEach((f, i) => this._osc('triangle', f, t + i * 0.08, 0.18, 0.18)); }
+  milestone() { const t = this._now(); this._osc('sine', 880, t, 0.08, 0.14); this._osc('sine', 1320, t + 0.06, 0.12, 0.14); }
 
   // --- music sequencer (8th notes, 32-step loop, layers by tier) ---
   _startMusic() {

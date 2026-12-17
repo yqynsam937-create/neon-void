@@ -19,10 +19,13 @@ export class Screens {
     document.getElementById('btn-menu-over').addEventListener('click', () => E.toMenu());
     document.getElementById('btn-pause').addEventListener('click', () => E.pause());
     document.getElementById('btn-bomb').addEventListener('pointerdown', e => { e.preventDefault(); E.bomb(); });
+    document.getElementById('btn-dash').addEventListener('pointerdown', e => { e.preventDefault(); E.input.dashQueued = true; });
     for (const id of ['btn-settings-menu', 'btn-settings-pause']) {
       document.getElementById(id)?.addEventListener('click', () => document.getElementById('screen-settings').classList.add('show'));
     }
     document.getElementById('btn-settings-close').addEventListener('click', () => document.getElementById('screen-settings').classList.remove('show'));
+    // blur buttons after click so Space/Enter don't re-trigger them
+    document.querySelectorAll('button').forEach(b => b.addEventListener('click', () => b.blur()));
   }
   show(state) {
     const map = { menu: this.menu, paused: this.pause, gameover: this.over, upgrade: this.upgrade };
@@ -45,12 +48,13 @@ export class Screens {
   }
   showUpgrades(list) {
     this.cards.innerHTML = '';
-    for (const u of list) {
+    list.forEach((u, i) => {
       const card = document.createElement('button');
       card.className = 'card';
+      card.style.animationDelay = (i * 0.08) + 's';
       card.innerHTML = `<div class="card-icon">${u.icon}</div><div class="card-name">${u.name}</div><div class="card-desc">${u.desc}</div>`;
       card.addEventListener('click', () => { this.E.applyUpgrade(u); });
       this.cards.appendChild(card);
-    }
+    });
   }
 }

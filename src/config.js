@@ -13,6 +13,7 @@ export const CONFIG = {
     dashTime: 0.16,        // s
     dashSpeed: 980,
     dashIframes: 0.30,     // s
+    hitCd: 0.6,            // post-hit invulnerability window (s)
     bombs: 2,
     bombRadius: 240,
     bombDamage: 70,
@@ -49,6 +50,7 @@ export const CONFIG = {
   },
   combo: { window: 3.0, perStep: 4, maxMult: 8 },
   coin: { score: 25, magnetSpeed: 420 },
+  fx: { spawnWarp: 0.35 },   // enemy warp-in duration (s)
   perf: { maxDpr: 2, maxParticles: 420, maxBullets: 320, maxEnemies: 130, maxEbullets: 260 },
   colors: {
     bg: '#05060f', grid: 'rgba(80,120,255,0.07)',

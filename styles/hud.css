@@ -1,4 +1,4 @@
-/* HUD: health bar, score, wave, combo, dash cooldown, bomb + pause buttons. */
+/* HUD: health bar, score, wave, combo, dash cooldown, dash/bomb/pause buttons, banner. */
 #hud {
   position: fixed; inset: 0; pointer-events: none; z-index: 5;
   padding: calc(10px + env(safe-area-inset-top)) 12px 12px;
@@ -10,6 +10,8 @@
   overflow: hidden; background: rgba(255,255,255,.08);
 }
 #hp-fill { height: 100%; width: 100%; background: linear-gradient(90deg, #37e0ff, #4df3ff); transition: width .15s; }
+#hp-fill.low { background: linear-gradient(90deg, #ff5d5d, #ff9d4d); animation: hpPulse .5s infinite alternate; }
+@keyframes hpPulse { from { filter: brightness(.8); } to { filter: brightness(1.3); } }
 #hp-text {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
   font-size: 11px; font-weight: 700; text-shadow: 0 1px 2px #000;
@@ -22,22 +24,51 @@
   font-size: 20px; font-weight: 800; color: #ff4dd8;
   text-shadow: 0 0 10px rgba(255,77,216,.6); transition: opacity .2s;
 }
+#combo.pop { animation: comboPop .25s ease-out; }
+@keyframes comboPop { 0% { transform: translateX(-50%) scale(1.5); } 100% { transform: translateX(-50%) scale(1); } }
 #dash-wrap {
   position: absolute; left: 14px; bottom: calc(14px + env(safe-area-inset-bottom));
   width: 70px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.15); overflow: hidden;
 }
 #dash-fill { height: 100%; width: 100%; background: #4df3ff; }
+#banner {
+  position: fixed; top: 30%; left: 50%; transform: translate(-50%, -50%);
+  z-index: 7; pointer-events: none; opacity: 0;
+  font-size: clamp(26px, 8vw, 44px); font-weight: 900; letter-spacing: 6px;
+  color: #eaf6ff; text-shadow: 0 0 24px rgba(77,243,255,.8), 0 2px 0 rgba(0,0,0,.4);
+  white-space: nowrap;
+}
+#banner.show { animation: bannerIn 2s ease-out forwards; }
+@keyframes bannerIn {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(1.6); }
+  15% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  75% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -60%) scale(.95); }
+}
 #btn-pause {
   position: fixed; top: calc(10px + env(safe-area-inset-top)); right: 12px; z-index: 6;
   width: 44px; height: 44px; border-radius: 50%;
   border: 1px solid rgba(255,255,255,.4); background: rgba(10,14,30,.6); color: #fff; font-size: 14px;
 }
+#btn-dash {
+  position: fixed; left: 16px; bottom: calc(30px + env(safe-area-inset-bottom)); z-index: 6;
+  width: 64px; height: 64px; border-radius: 50%;
+  border: 2px solid #4df3ff; background: rgba(5,30,40,.55); color: #4df3ff;
+  font-size: 30px; font-weight: 900; display: flex; align-items: center; justify-content: center;
+  transition: opacity .15s, transform .1s;
+}
+#btn-dash:active { transform: scale(.92); }
+#btn-dash.disabled { opacity: .35; }
+body.left-hand #btn-dash { left: auto; right: 16px; }
 #btn-bomb {
   position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 6;
   width: 64px; height: 64px; border-radius: 50%;
   border: 2px solid #ffe066; background: rgba(40,30,5,.55); color: #ffe066; font-size: 26px;
   display: flex; align-items: center; justify-content: center;
+  transition: opacity .15s, transform .1s;
 }
+#btn-bomb:active { transform: scale(.92); }
+#btn-bomb.disabled { opacity: .35; }
 body.left-hand #btn-bomb { right: auto; left: 16px; }
 #bomb-count {
   position: absolute; top: -4px; right: -4px; background: #ffe066; color: #000;
